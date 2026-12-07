@@ -43,13 +43,11 @@
 | `forecast_step1.py` | Η συνάρτηση `make_forecast`: αληθινή τιμή με τυχαίο λάθος. Δοκιμή με εφευρεμένα νούμερα |
 | `forecast_step2.py` | Το ίδιο με τη σειρά PV ενός σπιτιού από το περιβάλλον |
 | `forecast_step3.py` | PV και ζήτηση μαζί, με διαφορετικό seed για το καθένα |
-| `forecast_step4.py` | Γράφει log σε CSV: αληθινή τιμή, πρόβλεψη, λάθος |
+| `forecast_step4.py` | Γράφει log σε CSV (`forecast_log.csv`): αληθινή τιμή, πρόβλεψη, λάθος |
 | `forecast_all.py` | Τα βήματα 1 έως 4 σε ένα αρχείο |
 | `plot_steps.py` | Φτιάχνει την εικόνα `steps_overview.png` |
 | `pv_home0_48h.npy`, `loads_home0_48h.npy` | Δεδομένα εισόδου: PV και ζήτηση ενός σπιτιού, 48 ώρες |
-| `forecast_log.csv`, `forecast_log_all.csv` | Έξοδοι του βήματος 4 και του `forecast_all.py` |
 | `steps_overview.png` | Αληθινή τιμή και πρόβλεψη ανά ώρα |
-| `Εξήγηση_κωδίκων_Προβλέπτη.pdf` | Αναλυτική εξήγηση των scripts |
 
 ## 2. Ο προβλέπτης του περιβάλλοντος (`4_Ένταξη_προβλέπτη/δικό μου/agent_forecasts.py`)
 
