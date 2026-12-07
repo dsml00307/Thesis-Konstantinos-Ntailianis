@@ -21,23 +21,17 @@ alive   οι δικοί μας (actor 3e-5, critic 1e-3), με τους οποί
     iql, oiql   τα IQL και OIQL της Φλώρας (άρθρο, Fig. 4), Q-learning (χρειάζονται MOSEK)
     rep<k>      k ανεξάρτητες επαναλήψεις μάθησης μέσα στο ίδιο job
     volt        διαχείριση τάσης (άρθρο, ενότητα 6.4)
-
-Μεταβλητές περιβάλλοντος:
-    FC_TRACE=<αρχείο> αποθηκεύει τις πρώτες κλήσεις του προβλέπτη (αληθινές τιμές, ώρα, τιμή) στο <αρχείο>.npy
 """
 import os
 import sys
 import time
 from pathlib import Path
 
-# matplotlib χωρίς παράθυρα: ένα τρέξιμο είχε κλείσει με σφάλμα tkinter στη φάση των γραφημάτων
-os.environ.setdefault("MPLBACKEND", "Agg")
+os.environ.setdefault("MPLBACKEND", "Agg") #matplotlib χωρίς παράθυρα
 
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO))
 
-#το pandapower 2.12.1 περιμένει numba._version.version_version, που λείπει από νεότερα numba
-#Χωρίς αυτό το pandapower απενεργοποιεί σιωπηλά το numba, οπότε το ορίζουμε πριν φορτωθεί το pandapower
 import numba
 import numba._version as numba_version
 numba_version.version_version = numba.__version__
@@ -84,7 +78,7 @@ def get_job(name): #Μετατρέπει το όνομα του πειράματ
         elif option == "sup":
             rl['supervised_loss'] = True
         elif option == "opt":
-            #το repo αξιολογεί τον 'opt' μόνο όταν το supervised_loss είναι ενεργό, οπότε το ανάβουμε με αμελητέο βάρος
+            #το repo αξιολογεί τον 'opt' μόνο όταν το supervised_loss είναι ενεργό
             rl.update({'supervised_loss': True, 'supervised_loss_weight': 1e-12})
         elif option in ("iql", "oiql"):
             #Q-learning, ένας πίνακας ανά σπίτι: iql = εξερεύνηση στο περιβάλλον, oiql = από λύσεις βελτιστοποιητή
@@ -98,38 +92,19 @@ def get_job(name): #Μετατρέπει το όνομα του πειράματ
         else:
             raise ValueError(f"Άγνωστος διακόπτης '{option}' στο όνομα '{name}'")
 
-    if forecast_option is not None: #ο προβλέπτης: αλλάζει το state του agent και ρυθμίζει το είδος και το μέγεθος του λάθους
-        rl['state_space'] = [list(FORECAST_STATE)]
+    if forecast_option is not None: #εκτελέιται όταν έχουμε fco ή fcn
+        rl['state_space'] = [list(FORECAST_STATE)] #Ο agent πλέον βλέπει 3 μεταβλητές: grdC, gen_fc_t0, loads_fc_t0
         rl['forecast_seed'] = seed
         if forecast_option == "fco":
-            rl['forecast_mode'] = 'oracle'
+            rl['forecast_mode'] = 'oracle' #Το seed του λάθους, ώστε το ίδιο πείραμα να βγάζει τις ίδιες προβλέψεις
         else:
-            rl['forecast_mode'], rl['forecast_rel_noise'] = 'noisy', float(forecast_option[3:])
+            rl['forecast_mode'], rl['forecast_rel_noise'] = 'noisy', float(forecast_option[3:]) #Πρόβλεψη με λάθο: από fcn0.3 μένει 0
 
     return job
 
 
-def trace_forecast_calls(path, max_calls=3000):
-    """Αποθηκεύει (αληθινές τιμές, ώρα, ορίζοντα, τιμή) των πρώτων κλήσεων του προβλέπτη, για να ελέγξουμε τη σύνδεση."""
-    import atexit
-    import numpy as np
-    from src.forecasting import agent_forecasts
-    original_forecast_value, calls = agent_forecasts.forecast_value, []
-
-    def traced_forecast_value(true_values, time_step, horizon, day_length, **kwargs):
-        value = original_forecast_value(true_values, time_step, horizon, day_length, **kwargs)
-        if len(calls) < max_calls:
-            calls.append((np.array(true_values, dtype=float), time_step, horizon, value))
-        return value
-
-    agent_forecasts.forecast_value = traced_forecast_value
-    atexit.register(lambda: np.save(path, np.array(calls, dtype=object), allow_pickle=True))
-
-
 if __name__ == "__main__":
     job_name = sys.argv[1]
-    if os.environ.get("FC_TRACE"):
-        trace_forecast_calls(os.environ["FC_TRACE"])
     from src.environment.experiment_manager.runner import run
     start_time = time.perf_counter()
     job = get_job(job_name)
