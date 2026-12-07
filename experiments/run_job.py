@@ -94,11 +94,11 @@ def get_job(name): #Μετατρέπει το όνομα του πειράματ
 
     if forecast_option is not None: #εκτελέιται όταν έχουμε fco ή fcn
         rl['state_space'] = [list(FORECAST_STATE)] #Ο agent πλέον βλέπει 3 μεταβλητές: grdC, gen_fc_t0, loads_fc_t0
-        rl['forecast_seed'] = seed
+        rl['forecast_seed'] = seed #Το seed του λάθους, ώστε το ίδιο πείραμα να βγάζει τις ίδιες προβλέψεις
         if forecast_option == "fco":
-            rl['forecast_mode'] = 'oracle' #Το seed του λάθους, ώστε το ίδιο πείραμα να βγάζει τις ίδιες προβλέψεις
+            rl['forecast_mode'] = 'oracle' #Τέλεια πρόβλεψη
         else:
-            rl['forecast_mode'], rl['forecast_rel_noise'] = 'noisy', float(forecast_option[3:]) #Πρόβλεψη με λάθο: από fcn0.3 μένει 0
+            rl['forecast_mode'], rl['forecast_rel_noise'] = 'noisy', float(forecast_option[3:]) #Πρόβλεψη με λάθος: από fcn0.3 μένει 0.3
 
     return job
 
