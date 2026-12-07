@@ -7,7 +7,7 @@ import pandas as pd
 import torch as th
 
 from src.environment.utilities.userdeftools import test_str
-from src.forecasting import agent_forecasts  #+-+-+-+-+- [δικό μας] import του module προβλέψεων (src/forecasting/agent_forecasts.py)
+from src.forecasting import agent_forecasts  #+-+-+-+-+- [δικό μας] import του module προβλέψεων
 
 
 def _actions_to_unit_box(actions, rl):
@@ -198,7 +198,7 @@ class EnvSpaces:
         #=============================
         # [δικό μας] ΑΡΧΗ: εύρος τιμών (ελάχιστο, μέγιστο) των προβλέψεων, για την κανονικοποίηση του state
         for quantity, existing_descriptor in agent_forecasts.RANGE_DESCRIPTORS.items():
-            # βρίσκουμε τη γραμμή του υπάρχοντος state (π.χ. gen_prod_step) και αντιγράφουμε το εύρος της
+            #βρίσκουμε τη γραμμή του υπάρχοντος state (π.χ. gen_prod_step) και αντιγράφουμε το εύρος της
             _, min_value, max_value, n_values, is_discrete = next(
                 row for row in info if row[0] == existing_descriptor
             )
@@ -215,9 +215,9 @@ class EnvSpaces:
 
     def descriptor_for_info_lookup(self, descriptor):
         #=============================
-        # [δικό μας] ΑΡΧΗ: οι προβλέψεις (gen_fc_t0, loads_fc_t0...) παίρνουν το εύρος τιμών της γραμμής "gen_fc" / "loads_fc"
-        forecast_request = agent_forecasts.parse_descriptor(descriptor)    # (μέγεθος, ώρες μπροστά) ή None
-        if forecast_request is not None:  # μία γραμμή εύρους ανά μέγεθος (gen_fc, loads_fc, car_fc), δες space_info
+        # [δικό μας] ΑΡΧΗ: οι προβλέψεις (gen_fc_t0, loads_fc_t0) παίρνουν το εύρος τιμών της γραμμής "gen_fc" / "loads_fc"
+        forecast_request = agent_forecasts.parse_descriptor(descriptor)    #(μέγεθος, ώρες μπροστά) ή None
+        if forecast_request is not None:  #μία γραμμή εύρους ανά μέγεθος (gen_fc, loads_fc)
             quantity, _ = forecast_request
             return f"{quantity}_fc"
         # [δικό μας] ΤΕΛΟΣ
@@ -602,26 +602,6 @@ class EnvSpaces:
                         if time_step + t_ < self.N \
                         else prm["grd"]["Call"][self.i0_costs + self.N - 1]
 
-                #=============================
-                # [δικό μας] ΑΡΧΗ: πρόβλεψη μέσα στο state όταν ο agent μαθαίνει από λύσεις του βελτιστοποιητή (OIQL, supervised).
-                # ΠΡΟΣΟΧΗ: για τη ζήτηση (loads_fc) αυτό ΔΕΝ υποστηρίζεται ακόμα, ρίχνει σφάλμα.
-                elif agent_forecasts.parse_descriptor(descriptor) is not None:
-                    # πρόβλεψη της παραγωγής PV ή της φόρτισης EV του σπιτιού
-                    quantity, hours_ahead = agent_forecasts.parse_descriptor(descriptor)
-                    if quantity == 'loads':
-                        raise NotImplementedError(
-                            "loads_fc_t states are not available when learning from optimisation "
-                            "results (opt_step_to_state)"
-                        )
-                    # οι αληθινές τιμές του μεγέθους για αυτό το σπίτι (PV ή φόρτιση EV)
-                    true_values_of_home = prm["grd"]["gen"][home] if quantity == 'gen' \
-                        else prm["car"]["batch_loads_car"][home]
-                    forecast_settings = agent_forecasts.settings_from_rl(prm["RL"])
-                    val = agent_forecasts.forecast_value(
-                        true_values_of_home, time_step, hours_ahead, self.N, **forecast_settings
-                    )
-                # [δικό μας] ΤΕΛΟΣ
-                #=============================
                 elif (
                         len(descriptor) > 9
                         and (descriptor[-9: -5] == "fact" or descriptor[-9: -5] == "clus")

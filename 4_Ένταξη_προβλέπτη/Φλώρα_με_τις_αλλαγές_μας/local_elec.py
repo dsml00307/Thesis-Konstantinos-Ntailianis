@@ -877,13 +877,10 @@ class LocalElecEnv:
         return spaces._get_grdC_level(inputs)
 
     #=============================
-    # [δικό μας] ΑΡΧΗ: μέθοδος που δίνει στον agent την πρόβλεψη PV / ζήτησης / EV ενός σπιτιού (ολόκληρη η μέθοδος είναι δική μας)
-    def _get_forecast_state(self, descriptor: str, home: int, time_step: int) -> float:
-        """[δικό μας] Πρόβλεψη ενός μεγέθους του σπιτιού (PV, ζήτηση ή EV), δες src/forecasting/agent_forecasts.py."""
-        # από το όνομα (π.χ. 'gen_fc_t2') βγάζουμε ποιο μέγεθος ζητά ο agent (gen) και πόσες ώρες μπροστά (2)
-        quantity, hours_ahead = agent_forecasts.parse_descriptor(descriptor)
-        # οι αληθινές τιμές αυτού του μεγέθους για αυτό το σπίτι
-        true_values_of_home = self.batch[agent_forecasts.BATCH_KEYS[quantity]][home]
+    #[δικό μας] ΑΡΧΗ:μέθοδος που δίνει στον agent την πρόβλεψη PV / ζήτησης
+    def _get_forecast_state(self, descriptor: str, home: int, time_step: int) -> float: #Πρόβλεψη ενός μεγέθους του σπιτιού (PV, ζήτηση)
+        quantity, hours_ahead = agent_forecasts.parse_descriptor(descriptor) ##από το όνομα (π.χ. 'gen_fc_t2') βγάζουμε ποιο μέγεθος ζητά ο agent (gen) και πόσες ώρες μπροστά (2)
+        true_values_of_home = self.batch[agent_forecasts.BATCH_KEYS[quantity]][home] #οι αληθινές τιμές αυτού του μεγέθους για αυτό το σπίτι
         forecast_settings = agent_forecasts.settings_from_rl(self.rl)
 
         return agent_forecasts.forecast_value(
@@ -891,7 +888,7 @@ class LocalElecEnv:
             label=(quantity, home),  #+-+-+-+-+- [δικό μας] label: μόνο για το log των προβλέψεων (FC_LOG)
             **forecast_settings
         )
-    # [δικό μας] ΤΕΛΟΣ
+    #[δικό μας] ΤΕΛΟΣ
     #=============================
 
     def _descriptor_to_val(
@@ -934,10 +931,9 @@ class LocalElecEnv:
         elif len(descriptor) >= 4 and descriptor[0:4] == 'grdC':
             val = self.__dict__[f'normalised_grdC{test_str(evaluation)}'][time_step]
         #=============================
-        # [δικό μας] ΑΡΧΗ: αν το state ζητά πρόβλεψη (π.χ. gen_fc_t0, loads_fc_t0), πάρε την από τον προβλέπτη
+        #[δικό μας] ΑΡΧΗ:αν το state ζητά πρόβλεψη (π.χ. gen_fc_t0, loads_fc_t0), πάρε την από τον προβλέπτη
         elif agent_forecasts.parse_descriptor(descriptor) is not None:
-            # πρόβλεψη της παραγωγής PV / της ζήτησης / της φόρτισης EV του σπιτιού
-            val = self._get_forecast_state(descriptor, home, time_step)
+            val = self._get_forecast_state(descriptor, home, time_step) #πρόβλεψη
         # [δικό μας] ΤΕΛΟΣ
         #=============================
         elif descriptor == 'dT_next':
