@@ -207,7 +207,13 @@ class EnvSpaces:
                 max_value = [agent_forecasts.RANGE_MARGIN * value for value in max_value]
             else:
                 max_value = agent_forecasts.RANGE_MARGIN * max_value
+            #[δικό μας] ΑΡΧΗ: διόρθωση κλίμακας. Με το διπλάσιο μέγιστο η ζήτηση έφτανε στο δίκτυο σχεδόν μηδενική.
+            #Ρεαλιστικό μέγιστο (~99% των ωρών των δεδομένων, kWh). Ό,τι το ξεπερνά γίνεται 1.
+            if rl.get('forecast_scale', False) and quantity in ('gen', 'loads'):
+                min_value, max_value = 0, {'gen': 3.5, 'loads': 2.0}[quantity]
+            #[δικό μας] ΤΕΛΟΣ
             info.append([f"{quantity}_fc", min_value, max_value, n_values, is_discrete])
+        self.forecast_scale = rl.get('forecast_scale', False)  #+-+-+-+-+- [δικό μας] το χρειάζεται η normalise_state
         # [δικό μας] ΤΕΛΟΣ
         #=============================
 
@@ -215,12 +221,12 @@ class EnvSpaces:
 
     def descriptor_for_info_lookup(self, descriptor):
         #=============================
-        # [δικό μας] ΑΡΧΗ: οι προβλέψεις (gen_fc_t0, loads_fc_t0) παίρνουν το εύρος τιμών της γραμμής "gen_fc" / "loads_fc"
+        #[δικό μας] ΑΡΧΗ: οι προβλέψεις (gen_fc_t0, loads_fc_t0) παίρνουν το εύρος τιμών της γραμμής "gen_fc" / "loads_fc"
         forecast_request = agent_forecasts.parse_descriptor(descriptor)    #(μέγεθος, ώρες μπροστά) ή None
         if forecast_request is not None:  #μία γραμμή εύρους ανά μέγεθος (gen_fc, loads_fc)
             quantity, _ = forecast_request
             return f"{quantity}_fc"
-        # [δικό μας] ΤΕΛΟΣ
+        #[δικό μας] ΤΕΛΟΣ
         #=============================
 
         return 'grdC' if descriptor[0: len('grdC_t')] == 'grdC_t' else descriptor
@@ -744,6 +750,10 @@ class EnvSpaces:
                 min_val = descriptor_info['min'].values.item()[home] \
                     if isinstance(descriptor_info['min'].values.item(), (list, np.ndarray)) \
                     else descriptor_info['min'].values.item()
+            #[δικό μας] ΑΡΧΗ: με τη ρεαλιστική κλίμακα, μια πρόβλεψη πάνω από το μέγιστο κόβεται στο μέγιστο
+            if self.forecast_scale and agent_forecasts.parse_descriptor(descriptor) is not None:
+                val = min(max(val, min_val), max_val)
+            #[δικό μας] ΤΕΛΟΣ
             normalised_val = (val - min_val) / (max_val - min_val)
             if abs(normalised_val) < 1e-5:
                 normalised_val = 0

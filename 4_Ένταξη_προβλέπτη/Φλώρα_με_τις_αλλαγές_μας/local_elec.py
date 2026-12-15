@@ -77,6 +77,12 @@ class LocalElecEnv:
             clusters0=prm['syst']['clus0'],
             prm=prm
         )
+        #[δικό μας] ΑΡΧΗ: ξεχωριστή γεννήτρια ημερών για το τεστ, πάντα ίδια αρχή, ώστε οι ημέρες τεστ
+        #να μην εξαρτώνται από τις ημέρες εκπαίδευσης (που τώρα αλλάζουν με το seed)
+        self.hedge_eval = None
+        if prm['RL'].get('indep_seeds', False):
+            self.reset_eval_generator()
+        #[δικό μας] ΤΕΛΟΣ
         self.spaces = EnvSpaces(self)
         if self.prm['syst']['test_different_to_train']:
             self.spaces_test = EnvSpaces(self, evaluation=True)
@@ -223,6 +229,19 @@ class LocalElecEnv:
         ]
         self.car.set_passive_active(self.ext, self.prm)
 
+    #[δικό μας] ΑΡΧΗ
+    def reset_eval_generator(self):
+        """Η γεννήτρια ημερών του τεστ ξαναρχίζει από το ίδιο σημείο. Καλείται και πριν το τελικό τεστ,
+        ώστε οι ημέρες τεστ να μην εξαρτώνται από το πόσες ημέρες αξιολόγησης προηγήθηκαν."""
+        state = np.random.get_state()
+        np.random.seed(12345)
+        self.hedge_eval = HEDGE(
+            n_homes=self.prm['syst']['n_homes'], factors0=self.prm['syst']['f0'],
+            clusters0=self.prm['syst']['clus0'], prm=self.prm
+        )
+        np.random.set_state(state)
+    #[δικό μας] ΤΕΛΟΣ
+
     def update_date(self, i0_costs: int, date0: datetime = None, evaluation=False):
         """Update new date for new day."""
         self.i0_costs = i0_costs
@@ -230,6 +249,8 @@ class LocalElecEnv:
         if date0 is not None:
             self.date0 = date0
             self.hedge.date = date0 - timedelta(days=1)
+            if self.hedge_eval is not None:  #+-+-+-+-+- [δικό μας] ίδια ημερομηνία και στη γεννήτρια του τεστ
+                self.hedge_eval.date = date0 - timedelta(days=1)  #+-+-+-+-+- [δικό μας]
             spaces = self.get_current_spaces(evaluation)
             spaces.current_date0 = self.date0
             self.action_translator.date0 = self.date0
@@ -731,7 +752,10 @@ class LocalElecEnv:
             homes = homes if len(homes) > 0 else self.homes
             if len(homes) > 0:
                 if self.ext == '':
-                    day = self.hedge.make_next_day(homes)
+                    #[δικό μας] ΑΡΧΗ: στο τεστ οι ημέρες βγαίνουν από τη δική τους γεννήτρια
+                    generator = self.hedge_eval if evaluation and self.hedge_eval is not None else self.hedge
+                    day = generator.make_next_day(homes)
+                    #[δικό μας] ΤΕΛΟΣ
                 elif self.ext == 'P':
                     day = self.passive_hedge.make_next_day(homes)
                 elif self.ext == '_test':

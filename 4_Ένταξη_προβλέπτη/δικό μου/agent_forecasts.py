@@ -22,7 +22,10 @@ import numpy as np
 BATCH_KEYS = {'gen': 'gen', 'loads': 'loads', 'car': 'loads_car'} #πού βρίσκεται η αληθινή τιμή κάθε μεγέθους στο env.batch
 RANGE_DESCRIPTORS = {'gen': 'gen_prod_step', 'loads': 'loads_cons_step', 'car': 'car_cons_step'} #από ποιο state δανειζόμαστε ελάχιστο και μέγιστο για την κανονικοποίηση στο 0- 1
 RANGE_MARGIN = 2.0 #πχ η παραγωγή PV έχει φτάσει 1,5 φορά το μέγιστο και οι τιμές πάνω από το εύρος κόβονται από την κανονικοποίηση => προβλέψεις παίρνουν διπλάσιο εύρος
-MODES = ('oracle', 'noisy')  #οι δύο λειτουργίες
+MODES = ('oracle', 'noisy', 'rolling')  #οι λειτουργίες
+ROLLING_RHO = 0.8  #[δικό μας, rolling] πόσο μοιάζουν τα λάθη δύο γειτονικών ωρών (0 = καθόλου, 1 = ίδια)
+ROLLING_REFERENCE_LEAD = 24  #[δικό μας, rolling] το σ είναι το σχετικό λάθος πρόβλεψης που γίνεται 24 ώρες πριν
+_rolling_cache = {}  #[δικό μας, rolling] πίνακες που έχουν ήδη φτιαχτεί
 
 def parse_descriptor(descriptor): #Επιστρέφει (μέγεθος, ορίζοντας) για όνομα πρόβλεψης, όπως 'gen_fc_t0' => (gen,0), αλλιώς None και συνεχιζει ο κωδικας του baseline
     if isinstance(descriptor, str):
@@ -78,6 +81,33 @@ def log_forecast_day(quantity, home, true_values_of_day, forecast_of_day): #Εν
 #=============================
 
 
+#=============================
+#[δικό μας, rolling] πρόβλεψη που ΑΝΑΝΕΩΝΕΤΑΙ κάθε ώρα
+def rolling_forecast_table(true_values_of_day, rel_noise, seed=0):
+    """
+    table[t, τ] = πρόβλεψη για την ώρα τ, όπως φαίνεται την ώρα t. Για τ <= t είναι η αληθινή τιμή.
+    Όσο πιο μακριά η ώρα τ, τόσο μεγαλύτερο το λάθος, και από ώρα σε ώρα η πρόβλεψη αλλάζει λίγο.
+    Ίδια ημέρα και seed δίνουν πάντα τον ίδιο πίνακα.
+    """
+    true_values_of_day = np.asarray(true_values_of_day, dtype=float)
+    n = len(true_values_of_day)
+    key = (seed, float(rel_noise), true_values_of_day.tobytes())
+    if key not in _rolling_cache:
+        if len(_rolling_cache) > 5000:
+            _rolling_cache.clear()
+        steps = np.random.default_rng([seed, _day_fingerprint(true_values_of_day)]).standard_normal((n, n))
+        for target in range(1, n):  # συσχέτιση ανάμεσα σε γειτονικές ώρες-στόχους, διασπορά πάντα 1
+            steps[:, target] = ROLLING_RHO * steps[:, target - 1] + np.sqrt(1 - ROLLING_RHO ** 2) * steps[:, target]
+        error = np.zeros((n, n))
+        for t in range(n - 2, -1, -1):  # από το τέλος προς την αρχή: λάθος(t) = λάθος(t+1) + νέο μικρό βήμα
+            ahead = np.arange(n) > t
+            error[t] = np.where(ahead, error[t + 1] + steps[t] / np.sqrt(ROLLING_REFERENCE_LEAD), 0)
+        _rolling_cache[key] = np.maximum(true_values_of_day[None, :] * (1 + rel_noise * error), 0)
+
+    return _rolling_cache[key]
+#=============================
+
+
 def forecast_day(true_values_of_day, mode='oracle', rel_noise=0.0, seed=0):
     """
     Πρόβλεψη μιας ολόκληρης ημέρας ενός σπιτιού. η ίδια ημέρα παίρνει πάντα την ίδια πρόβλεψη (τα states ξαναχτίζονται πολλές φορές μέσα στην ημέρα και πρέπει να
@@ -103,6 +133,10 @@ def forecast_value(
     μελλοντικές τιμές ρεύματος.
     """
     true_values_of_day = np.asarray(true_values_of_home, dtype=float)[:episode_length]   #οι 24 ώρες της σημερινής ημέρας
+    if mode == 'rolling' and rel_noise != 0:  #[δικό μας, rolling] η πρόβλεψη εξαρτάται και από την ώρα που γίνεται
+        table = rolling_forecast_table(true_values_of_day, rel_noise, seed)
+        last_hour = len(true_values_of_day) - 1
+        return table[min(time_step, last_hour), min(time_step + horizon, last_hour)]  #[πότε κοιτάω, ποια ώρα ρωτάω]
     forecast_of_day = forecast_day(true_values_of_day, mode, rel_noise, seed)            #πρόβλεψη όλης της ημέρας
     if label is not None:  #γράψε στο log (μόνο αν FC_LOG είναι ορισμένο)
         log_forecast_day(label[0], label[1], true_values_of_day, forecast_of_day)
